@@ -4,7 +4,7 @@
  * Komfortkasse
  * Config Class
  *
- * @version 1.10.7-xtc4/5/6
+ * @version 1.10.8-xtc4/5/6
  */
 class Komfortkasse_Config
 {
@@ -108,6 +108,11 @@ class Komfortkasse_Config
 
     public static function output($s)
     {
+        // plain text, so request values in messages are never rendered as HTML
+        if (!headers_sent()) {
+            header('Content-Type: text/plain; charset=utf-8');
+            header('X-Content-Type-Options: nosniff');
+        }
         echo $s;
 
     }
