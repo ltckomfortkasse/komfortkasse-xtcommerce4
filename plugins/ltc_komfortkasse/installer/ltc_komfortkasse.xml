@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xtcommerceplugin>
   <title>Komfortkasse</title>
-  <version>1.11.0</version>
+  <version>1.11.1</version>
   <minimumupdateversion>1.0.6</minimumupdateversion>
   <code>ltc_komfortkasse</code>
   <url>https://komfortkasse.eu/shopsysteme/xtcommerce/</url>
@@ -324,9 +324,14 @@
     <code>
       <hook>module_checkout.php:checkout_proccess_order_processed</hook>
       <phpcode><![CDATA[
-			include_once(_SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse.php');
-			$k = new Komfortkasse();
-			$k->notifyorder($_SESSION['last_order_id']);
+			// an error in the notification must never break the checkout
+			try {
+				include_once(_SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse.php');
+				$k = new Komfortkasse();
+				$k->notifyorder($_SESSION['last_order_id']);
+			} catch (Exception $kk_e) {
+			} catch (Throwable $kk_e) {
+			}
  ]]></phpcode>
       <order>1</order>
       <active>1</active>
@@ -334,9 +339,14 @@
     <code>
       <hook>class.order.php:_updateOrderStatus_bottom</hook>
       <phpcode><![CDATA[
-			include_once(_SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse.php');
-			$k = new Komfortkasse();
-			$k->notifyorder($this->oID);
+			// an error in the notification must never break the status change
+			try {
+				include_once(_SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse.php');
+				$k = new Komfortkasse();
+				$k->notifyorder($this->oID);
+			} catch (Exception $kk_e) {
+			} catch (Throwable $kk_e) {
+			}
  ]]></phpcode>
       <order>1</order>
       <active>1</active>

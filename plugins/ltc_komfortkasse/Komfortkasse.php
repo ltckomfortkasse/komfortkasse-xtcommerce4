@@ -8,7 +8,7 @@ require_once 'Komfortkasse_Order.php';
  */
 class Komfortkasse
 {
-    const PLUGIN_VER = '1.11.0';
+    const PLUGIN_VER = '1.11.1';
     const MAXLEN_SSL = 117;
 
     /**
@@ -83,7 +83,7 @@ class Komfortkasse
                         $order ['type'] = self::getOrderType($order);
                 }
 
-                if (!$order) {
+                if (!$order || !Komfortkasse::isRequestedShop($order)) {
                     continue;
                 }
 
@@ -268,15 +268,10 @@ class Komfortkasse
      */
     private static function getRequestedShops($known)
     {
-        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
-        if ($subshops === '')
+        $shops = Komfortkasse::getRequestedShopIds();
+        if ($shops === null)
             return null;
-        $shops = array ();
-        foreach (explode(',', $subshops) as $subshop) {
-            if (preg_match('/^[0-9]+$/', $subshop) && in_array((int) $subshop, $known, true) && !in_array((int) $subshop, $shops, true))
-                $shops [] = (int) $subshop;
-        }
-        return $shops;
+        return array_values(array_intersect($shops, $known));
     }
 
     /**
@@ -415,7 +410,10 @@ class Komfortkasse
             } else {
 
                 $order = Komfortkasse_Order::getOrder($id);
-                if (!$order || $id != $order ['number']) {
+                if (!$order || $id != $order ['number'] || !Komfortkasse::isRequestedShop($order)) {
+                    continue;
+                }
+                if (!Komfortkasse_Config::isActive(Komfortkasse_Config::getConfig(Komfortkasse_Config::activate_update, $order))) {
                     continue;
                 }
 
@@ -502,7 +500,7 @@ class Komfortkasse
         $order ['type'] = self::getOrderType($order);
         if (!$order ['type'])
             return;
-        if (!Komfortkasse_Config::getConfig(Komfortkasse_Config::activate_export, $order)) {
+        if (!Komfortkasse_Config::isActive(Komfortkasse_Config::getConfig(Komfortkasse_Config::activate_export, $order))) {
             Komfortkasse_Config::log('notifyorder END: order config not active');
             return;
         }
@@ -524,6 +522,10 @@ class Komfortkasse
     {
         $queryRaw = http_build_query($order);
         $queryEnc = Komfortkasse::kkencrypt($queryRaw);
+        if ($queryEnc === false || $queryEnc === null || $queryEnc === '') {
+            // never send the key and the code hash without data
+            return 'encryption failed';
+        }
         $query = http_build_query(
                 array ('q' => $queryEnc,
                         'hash' => Komfortkasse_Config::getConfig(Komfortkasse_Config::accesscode, $order),
@@ -570,7 +572,7 @@ class Komfortkasse
             // No curl, or curl failed (e.g. missing CA bundle for curl): try PHP streams,
             // which use OpenSSL's / the system's CA store. Still TLS with peer verification.
             $contextData = array ('method' => 'POST','timeout' => $timeout,'follow_location' => 0,
-                    'header' => "Connection: close\r\n" . 'Content-Length: ' . strlen($query) . "\r\n",
+                    'header' => "Connection: close\r\nContent-Type: application/x-www-form-urlencoded\r\n" . 'Content-Length: ' . strlen($query) . "\r\n",
                     'content' => $query
             );
 
@@ -672,12 +674,14 @@ class Komfortkasse
             return false;
         $md5 = call_user_func('md5', $ac);
 
-        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
-        if ($subshops) {
-            foreach (explode(',', $subshops) as $s) {
-                $order_store_id = array ();
-                $order_store_id ['store_id'] = $s;
-                if (!self::hashEquals((string) Komfortkasse_Config::getConfig(Komfortkasse_Config::accesscode, $order_store_id), $md5))
+        $shops = Komfortkasse::getRequestedShopIds();
+        if ($shops !== null) {
+            // every shop of the request must have this access code (orders are read from all of them)
+            if (count($shops) === 0)
+                return false;
+            foreach ($shops as $shop) {
+                if (!self::hashEquals((string) Komfortkasse_Config::getConfig(Komfortkasse_Config::accesscode, array ('store_id' => $shop
+                )), $md5))
                     return false;
             }
             return true;
@@ -840,7 +844,8 @@ class Komfortkasse
             $ret = $ret . "\n" . Komfortkasse::mybase64_encode($encrypted);
         } while ( $s );
 
-        openssl_free_key($key);
+        if (PHP_VERSION_ID < 80000)
+            openssl_free_key($key);
         return $ret;
     }
 
@@ -875,7 +880,8 @@ class Komfortkasse
             }
         }
 
-        openssl_free_key($key);
+        if (PHP_VERSION_ID < 80000)
+            openssl_free_key($key);
         return $ret;
     }
 
@@ -960,6 +966,9 @@ class Komfortkasse
         $invoiceNumber = Komfortkasse::kkdecrypt($invoiceNumber);
         $orderNumber = Komfortkasse_Config::getRequestParameter('order_id');
         $orderNumber = Komfortkasse::kkdecrypt($orderNumber);
+        $order = Komfortkasse_Order::getOrder($orderNumber);
+        if (!$order || !Komfortkasse::isRequestedShop($order))
+            return;
 
         return Komfortkasse_Order::getInvoicePdf($invoiceNumber, $orderNumber);
     }
@@ -985,8 +994,9 @@ class Komfortkasse
         $storeid = Komfortkasse_Config::getRequestParameter('storeid');
 
         $order = null;
-        if ($storeid)
-            $order ['store_id'] = $storeid;
+        if (preg_match('/^[0-9]+$/', $storeid))
+            $order = array ('store_id' => (int) $storeid
+            );
 
         Komfortkasse_Config::output(Komfortkasse_Config::getConfig($key, $order));
     }
@@ -1007,12 +1017,35 @@ class Komfortkasse
 
     private static function getStoreIdOrderFromRequest()
     {
-        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
-        if (!$subshops)
+        $shops = Komfortkasse::getRequestedShopIds();
+        if (!$shops)
             return null;
-        $subshop_array = explode(',', $subshops);
-        $order_store_id = array ();
-        $order_store_id ['store_id'] = $subshop_array [0];
-        return $order_store_id;
+        return array ('store_id' => $shops [0]
+        );
+    }
+
+    /**
+     * Shop IDs of parameter s (as entered in Komfortkasse).
+     *
+     * @return array|null IDs, null if parameter s is not given
+     */
+    private static function getRequestedShopIds()
+    {
+        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
+        if ($subshops === '')
+            return null;
+        $shops = array ();
+        foreach (explode(',', $subshops) as $subshop) {
+            if (preg_match('/^[0-9]+$/', $subshop) && !in_array((int) $subshop, $shops, true))
+                $shops [] = (int) $subshop;
+        }
+        return $shops;
+    }
+
+    // Does the order belong to one of the shops of parameter s (without s: to any shop)?
+    private static function isRequestedShop($order)
+    {
+        $shops = Komfortkasse::getRequestedShopIds();
+        return $shops === null || in_array((int) $order ['store_id'], $shops, true);
     }
 }

@@ -4,7 +4,7 @@
  * Komfortkasse
  * Config Class
  *
- * @version 1.11.0-xtc4/5/6
+ * @version 1.11.1-xtc4/5/6
  */
 class Komfortkasse_Config
 {
@@ -214,7 +214,7 @@ class Komfortkasse_Config
 
     public static function setConfig($constant_key, $value, $order = null)
     {
-        $store_id = $order ? $order ['store_id'] : 0;
+        $store_id = $order ? (int) $order ['store_id'] : 0;
 
 
         global $db;
@@ -246,16 +246,47 @@ class Komfortkasse_Config
             if ($constant_key == self::activate_update)
                 return true;
         }
-        if ($store_id === null)
-            $store_id = 0;
+        $store_id = (int) $store_id;
 
-
-
+        // The constants hold the settings of the shop of the request (domain). For an order or a shop of
+        // parameter s, use the settings of that shop.
         $cache_key = $store_id . '_' . $constant_key;
+        if (!array_key_exists($cache_key, self::$cache) && $store_id > 0)
+            self::loadShopConfig($store_id);
         if (!array_key_exists($cache_key, self::$cache))
-            self::$cache [$cache_key] = constant($constant_key);
+            self::$cache [$cache_key] = defined($constant_key) ? constant($constant_key) : '';
 
         return self::$cache [$cache_key];
+
+    }
+
+
+    // the plugin settings of one shop as stored in the database, into the cache
+    private static function loadShopConfig($store_id)
+    {
+        global $db;
+        $rs = $db->Execute("select config_key, config_value from " . TABLE_PLUGIN_CONFIGURATION . " where shop_id=? and config_key like 'KOMFORTKASSE\\_%'", array ((int) $store_id
+        ));
+        while ( $rs && !$rs->EOF ) {
+            $cache_key = (int) $store_id . '_' . $rs->fields ['config_key'];
+            if (!array_key_exists($cache_key, self::$cache))
+                self::$cache [$cache_key] = $rs->fields ['config_value'];
+            $rs->MoveNext();
+        }
+
+    }
+
+
+    /**
+     * Is a switch (Export/Update Bestellungen) on? The settings store the strings 'true' and 'false'.
+     *
+     * @param mixed $value
+     *
+     * @return bool
+     */
+    public static function isActive($value)
+    {
+        return $value !== null && $value !== false && $value !== '' && $value !== 'false' && $value !== '0' && $value !== 0;
 
     }
 
@@ -300,7 +331,8 @@ class Komfortkasse_Config
     public static function log($s)
     {
         global $logHandler;
-        $logHandler->_addLog('success', 'ltc_komfortkasse', '', $s);
+        if (is_object($logHandler) && method_exists($logHandler, '_addLog'))
+            $logHandler->_addLog('success', 'ltc_komfortkasse', '', $s);
     }
 }
 ?>

@@ -10,7 +10,7 @@ require_once dirname(__FILE__) . '/Komfortkasse.php';
  * submits itself. The token proves that the connection was started in the shop admin. Each shop of a
  * multistore installation is connected on its own.
  *
- * @version 1.11.0-xtc4/5/6
+ * @version 1.11.1-xtc4/5/6
  */
 class Komfortkasse_Admin
 {
@@ -124,7 +124,7 @@ class Komfortkasse_Admin
             $h .= self::text('Zum Verbinden brauchen Sie das Recht, Plugins zu bearbeiten.', 'To connect, you need the right to edit plugins.');
         }
         if (is_object($store_handler) && $store_handler->store_count > 1) {
-            $h .= '<br>' . self::text('Die Verbindung gilt f&uuml;r diesen Shop (Shop-ID ' . $shopId . '). Sollen mehrere Shops ein Komfortkasse-Konto nutzen, tragen Sie deren Shop-IDs vor dem Verbinden in Ihrem Komfortkasse-Account ein.', 'The connection applies to this shop (shop ID ' . $shopId . '). If several shops share one Komfortkasse account, enter their shop IDs in your Komfortkasse account before connecting.');
+            $h .= '<br>' . self::text('Die Verbindung gilt f&uuml;r diesen Shop (Shop-ID ' . $shopId . '). Sollen mehrere Shops ein Komfortkasse-Konto nutzen, tragen Sie deren Shop-IDs in Ihrem Komfortkasse-Account ein und verbinden danach (erneut).', 'The connection applies to this shop (shop ID ' . $shopId . '). If several shops share one Komfortkasse account, enter their shop IDs in your Komfortkasse account and connect (again) afterwards.');
         }
         $h .= '</div>';
         return $h;

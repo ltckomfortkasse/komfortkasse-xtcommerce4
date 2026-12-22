@@ -7,7 +7,7 @@
  * status: data type according to the shop system
  * delivery_ and billing_: _firstname, _lastname, _company, _street, _postcode, _city, _countrycode
  * products: an Array of item numbers
- * @version 1.10.7-xtc4/5/6
+ * @version 1.11.1-xtc4/5/6
  */
 class Komfortkasse_Order
 {
@@ -74,7 +74,7 @@ class Komfortkasse_Order
             $store_id_order = [ ];
             $store_id_order ['store_id'] = $store_id;
 
-            if (!Komfortkasse_Config::getConfig(Komfortkasse_Config::activate_export, $store_id_order)) {
+            if (!Komfortkasse_Config::isActive(Komfortkasse_Config::getConfig(Komfortkasse_Config::activate_export, $store_id_order))) {
                 $rs_stores->moveNext();
                 continue;
             }
@@ -118,7 +118,8 @@ class Komfortkasse_Order
         $ret ['status_name'] = $order->order_data ['orders_status'];
         $ret ['date'] = $order->order_data ['date_purchased'];
         $ret ['email'] = $order->order_data ['customers_email_address'];
-        $ret ['customer_number'] = null; // not provided (was order_data[''], an undefined key)
+        // customer number of the shop, else the customer ID (guest orders: none)
+        $ret ['customer_number'] = !empty($order->order_data ['customers_cid']) ? $order->order_data ['customers_cid'] : (!empty($order->order_data ['customers_id']) ? $order->order_data ['customers_id'] : null);
         $ret ['payment_method'] = $order->order_data ['payment_code'];
         $ret ['payment_name'] = $order->order_data ['payment_name'];
         $ret ['amount'] = $order->order_total ['total'] ['plain'];
@@ -156,12 +157,17 @@ class Komfortkasse_Order
             if (class_exists('xt_orders_invoices')) {
                 $xti = new xt_orders_invoices();
                 if ($xti->isExistByOrderId($number) && !$xti->isExistByOrderIdCanceled($number)) {
-                    $ret ['debug'] = 3;
                     $data = $xti->getOrderData($number);
+                    $newest = null;
                     foreach ($data as $invoice) {
                         $ret ['invoice_number'] [] = $invoice ['invoice_number_with_prefix'];
-                        $ret ['invoice_date'] = date('d.m.Y', strtotime($invoice ['invoice_issued_date']));
+                        $issued = strtotime($invoice ['invoice_issued_date']);
+                        // date of the newest invoice
+                        if ($issued !== false && ($newest === null || $issued > $newest))
+                            $newest = $issued;
                     }
+                    if ($newest !== null)
+                        $ret ['invoice_date'] = date('d.m.Y', $newest);
                 }
             }
         }
