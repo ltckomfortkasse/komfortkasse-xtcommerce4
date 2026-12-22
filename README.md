@@ -2,7 +2,7 @@
 
 Das Komfortkasse-Plugin für xt:Commerce ab Version 4.0 (xt:Commerce 4 Veyton und neuer) automatisiert den Zahlungsabgleich für **Vorkasse, Rechnung und Nachnahme**. Komfortkasse ordnet eingehende Überweisungen automatisch den offenen Bestellungen Ihres Shops zu und setzt den Bestellstatus, sobald das Geld da ist. Das Plugin verbindet den xt:Commerce-Shop mit Komfortkasse; den Abgleich mit dem Bankkonto übernimmt Komfortkasse. Für die ältere Version xt:Commerce 3 gibt es ein eigenes Plugin im Repository [komfortkasse-xtcommerce3](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce3).
 
-[Komfortkasse für xt:Commerce](https://komfortkasse.eu/shopsysteme/xtcommerce/) · [Kostenlos registrieren](https://ssl.komfortkasse.eu/public/register.jsf) · [Installationsanleitung](https://komfortkasse.freshdesk.com/support/solutions/articles/14000161608) · [Hilfe & Dokumentation](https://komfortkasse.freshdesk.com/support/solutions/14000075022) · [Plugin im xt:Commerce Store](https://addons.xt-commerce.com/de/Plugins/Zahlungsweisen/Automatische-Zuordnung-von-Bankueberweisungen-mit-Komfortkasse.html)
+[Komfortkasse für xt:Commerce](https://komfortkasse.eu/shopsysteme/xtcommerce/) · [Kostenlos registrieren](https://ssl.komfortkasse.eu/public/register.jsf) · [Installationsanleitung](https://komfortkasse.freshdesk.com/support/solutions/articles/14000161608) · [Hilfe & Dokumentation](https://komfortkasse.freshdesk.com/support/solutions/14000075022)
 
 ## Eckdaten
 
@@ -12,9 +12,9 @@ Das Komfortkasse-Plugin für xt:Commerce ab Version 4.0 (xt:Commerce 4 Veyton un
 | Unterstützte Versionen | xt:Commerce ab Version 4.0, also auch xt:Commerce 5 und 6. Für xt:Commerce 3: [komfortkasse-xtcommerce3](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce3) |
 | Zahlungsarten | Vorkasse (Vorauskasse, Banküberweisung), Rechnung (Kauf auf Rechnung), Nachnahme |
 | Aufgabe des Plugins | Überträgt offene Bestellungen an Komfortkasse und setzt den Bestellstatus bei Zahlungseingang oder Storno |
-| Bezugsquelle | Dieses Repository ([aktuelle Version als ZIP](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce4/releases/latest/download/ltc_komfortkasse.zip), alle Versionen unter [Releases](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce4/releases)) und der [xt:Commerce Store](https://addons.xt-commerce.com/de/Plugins/Zahlungsweisen/Automatische-Zuordnung-von-Bankueberweisungen-mit-Komfortkasse.html), Eintrag „Automatische Zuordnung von Banküberweisungen mit Komfortkasse“. Im xt:Commerce-Admin heißt das Plugin „Komfortkasse“ (Plugin-Code `ltc_komfortkasse`). |
+| Bezugsquelle | Dieses Repository ([aktuelle Version als ZIP](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce4/releases/latest/download/ltc_komfortkasse.zip), alle Versionen unter [Releases](https://github.com/ltckomfortkasse/komfortkasse-xtcommerce4/releases)). Im xt:Commerce-Admin heißt das Plugin „Komfortkasse“ (Plugin-Code `ltc_komfortkasse`). |
 | Für wen | Betreiber von xt:Commerce-Shops und Agenturen, die solche Shops betreuen |
-| Kosten | Das Plugin ist kostenlos, auch im xt:Commerce Store. Für Komfortkasse gelten die [Preise](https://komfortkasse.eu/preise/) auf komfortkasse.eu. |
+| Kosten | Das Plugin ist kostenlos. Für Komfortkasse gelten die [Preise](https://komfortkasse.eu/preise/) auf komfortkasse.eu. |
 | Anbieter | LTC Information Services GmbH, [komfortkasse.eu](https://komfortkasse.eu/) |
 
 ## Was ist Komfortkasse?
