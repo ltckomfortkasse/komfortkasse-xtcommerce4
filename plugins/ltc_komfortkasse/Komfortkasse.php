@@ -8,7 +8,7 @@ require_once 'Komfortkasse_Order.php';
  */
 class Komfortkasse
 {
-    const PLUGIN_VER = '1.10.8';
+    const PLUGIN_VER = '1.11.0';
     const MAXLEN_SSL = 117;
 
     /**
@@ -126,6 +126,13 @@ class Komfortkasse
     /**
      * Init.
      *
+     * Connects shops with Komfortkasse. New connection data is accepted only with a valid one-time pairing
+     * token, which an admin creates in the plugin settings of a shop (button "Mit Komfortkasse verbinden").
+     * Without a token, only the access code already stored for the shops of the request is accepted.
+     * Each shop of a multistore installation has a connection of its own: with a token, init sets the
+     * connection data of the shops given in parameter s, without s of the shop the token was created for;
+     * other shops keep theirs. Error messages contain neither stored nor given values.
+     *
      * @return void
      */
     public static function init()
@@ -136,75 +143,62 @@ class Komfortkasse
 
         $ret .= 'accesskey:';
 
-        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
-        $orders_store_id = $subshops ? array () : null;
-        if ($subshops) {
-            foreach (explode(',', $subshops) as $subshop) {
-                $order_store_id = array ();
-                $order_store_id ['store_id'] = $subshop;
-                $orders_store_id [] = $order_store_id;
-            }
+        $hashed = call_user_func('md5', Komfortkasse_Config::getRequestParameter('accesscode'));
+        $accesscodeHash = Komfortkasse_Config::getRequestParameter('accesscode_hash');
+        $apikey = Komfortkasse_Config::getRequestParameter('apikey');
+        $token = Komfortkasse_Config::getRequestParameter('pairingtoken');
+
+        $stored = Komfortkasse_Config::getStoredValues(Komfortkasse_Config::accesscode);
+        $requested = Komfortkasse::getRequestedShops(array_keys($stored));
+
+        // All checks come before anything is stored.
+        $tokenShop = null;
+        if ($token !== '') {
+            $tokenShop = Komfortkasse_Config::getPairingTokenShop($token);
+            // the shops of the request, without parameter s the shop the token was created for
+            $shops = $requested !== null ? $requested : ($tokenShop !== null ? array ($tokenShop
+            ) : array ());
+            // the token must belong to one of these shops (and the shop must still exist)
+            $error = ($tokenShop === null || !in_array($tokenShop, $shops, true) || !array_key_exists($tokenShop, $stored)) ? 'Pairing token invalid or expired!' : null;
+        } else {
+            // the shops of the request, without parameter s all shops (as before)
+            $shops = $requested !== null ? $requested : array_keys($stored);
+            $error = Komfortkasse::checkInitWithoutToken($hashed, $stored, $shops);
+        }
+        if ($error === null && !Komfortkasse_Config::hashEquals($hashed, $accesscodeHash)) {
+            $error = 'MD5 Hashes do not match!';
+        }
+        if ($error === null && $token === '' && Komfortkasse::isOtherApiKeySet($apikey, $shops)) {
+            // same format as before: the access code was checked
+            return Komfortkasse_Config::output($ret . 'accesskeysuccess|apikey:API Key already set!');
+        }
+        if ($error === null && $token !== '' && !Komfortkasse_Config::consumePairingToken($token, $tokenShop)) {
+            // used by another request in the meantime
+            $error = 'Pairing token invalid or expired!';
+        }
+        if ($error !== null) {
+            return Komfortkasse_Config::output($ret . $error);
         }
 
         // Set access code.
-        $hashed = call_user_func('md5', Komfortkasse_Config::getRequestParameter('accesscode'));
-        if ($hashed != Komfortkasse_Config::getRequestParameter('accesscode_hash')) {
-            // don't echo the request parameter back (reflected XSS)
-            $ret .= ('MD5 Hashes do not match! Shop ' . $hashed);
-            return Komfortkasse_Config::output($ret);
-        }
-
-        if ($subshops) {
-            foreach ($orders_store_id as $order_store_id) {
-                $current = Komfortkasse_Config::getConfig(Komfortkasse_Config::accesscode, $order_store_id);
-                if ($current != '' && $current !== 'undefined' && $current != $hashed) {
-                    $ret .= ('Access Code already set for subshop ' . $order_store_id ['store_id'] . '! Shop ' . $current . ', given (hash) ' . $hashed);
-                    return Komfortkasse_Config::output($ret);
-                }
-            }
-            foreach ($orders_store_id as $order_store_id)
-                Komfortkasse_Config::setConfig(Komfortkasse_Config::accesscode, $hashed, $order_store_id);
-        } else {
-            $current = Komfortkasse_Config::getConfig(Komfortkasse_Config::accesscode);
-            if ($current != '' && $current !== 'undefined' && $current != $hashed) {
-                $ret .= ('Access Code already set! Shop ' . $current . ', given (hash) ' . $hashed);
-                return Komfortkasse_Config::output($ret);
-            }
-            Komfortkasse_Config::setConfig(Komfortkasse_Config::accesscode, $hashed);
-        }
-
+        Komfortkasse::setConnectionValue(Komfortkasse_Config::accesscode, $hashed, $shops);
         $ret .= ('accesskeysuccess|');
+        if ($token !== '') {
+            // proves to Komfortkasse that the token has been checked (older versions ignore it)
+            $ret .= ('pairingtoken:pairingtokensuccess|');
+        }
 
         $ret .= ('apikey:');
         // Set API key.
-        if ($subshops) {
-            foreach ($orders_store_id as $order_store_id) {
-                $apikey = Komfortkasse_Config::getRequestParameter('apikey');
-                if (Komfortkasse_Config::getConfig(Komfortkasse_Config::apikey, $order_store_id) != '' && Komfortkasse_Config::getConfig(
-                        Komfortkasse_Config::apikey, $order_store_id) !== 'undefined' && Komfortkasse_Config::getConfig(
-                        Komfortkasse_Config::apikey, $order_store_id) !== $apikey) {
-                    $ret .= ('API Key already set for subshop ' . $order_store_id ['store_id'] . '! Shop ' . Komfortkasse_Config::getConfig(
-                            Komfortkasse_Config::apikey, $order_store_id) . ', given ' . $apikey);
-                    return Komfortkasse_Config::output($ret);
-                }
-            }
-            foreach ($orders_store_id as $order_store_id)
-                Komfortkasse_Config::setConfig(Komfortkasse_Config::apikey, $apikey, $order_store_id);
-        } else {
-            $apikey = Komfortkasse_Config::getRequestParameter('apikey');
-            if (Komfortkasse_Config::getConfig(Komfortkasse_Config::apikey) != '' && Komfortkasse_Config::getConfig(
-                    Komfortkasse_Config::apikey) !== 'undefined' && Komfortkasse_Config::getConfig(
-                    Komfortkasse_Config::apikey) !== $apikey) {
-                $ret .= ('API Key already set! Shop ' . Komfortkasse_Config::getConfig(Komfortkasse_Config::apikey) . ', given ' . $apikey);
-                return Komfortkasse_Config::output($ret);
-            }
-            Komfortkasse_Config::setConfig(Komfortkasse_Config::apikey, $apikey);
-        }
+        Komfortkasse::setConnectionValue(Komfortkasse_Config::apikey, $apikey, $shops);
 
         $ret .= ('apikeysuccess|');
 
         $ret .= ('encryption:');
         $encryptionstring = null;
+        // the tests below use the values just stored for the first of the shops
+        $store = array ('store_id' => $shops [0]
+        );
         // Look for openssl encryption.
 
         if (extension_loaded('openssl') === true) {
@@ -212,27 +206,15 @@ class Komfortkasse
             // Look for public&privatekey encryption.
             $kpriv = Komfortkasse_Config::getRequestParameter('privateKey');
             $kpub = Komfortkasse_Config::getRequestParameter('publicKey');
-            if ($subshops) {
-                foreach ($orders_store_id as $order_store_id) {
-                    Komfortkasse_Config::setConfig(Komfortkasse_Config::privatekey, $kpriv, $order_store_id);
-                    Komfortkasse_Config::setConfig(Komfortkasse_Config::publickey, $kpub, $order_store_id);
-                }
-            } else {
-                Komfortkasse_Config::setConfig(Komfortkasse_Config::privatekey, $kpriv);
-                Komfortkasse_Config::setConfig(Komfortkasse_Config::publickey, $kpub);
-            }
+            Komfortkasse::setConnectionValue(Komfortkasse_Config::privatekey, $kpriv, $shops);
+            Komfortkasse::setConnectionValue(Komfortkasse_Config::publickey, $kpub, $shops);
 
             // Try with rsa.
             $crypttest = Komfortkasse_Config::getRequestParameter('testSSLEnc');
-            $decrypt = Komfortkasse::kkdecrypt($crypttest, 'openssl');
+            $decrypt = Komfortkasse::kkdecrypt($crypttest, 'openssl', $kpriv);
             if ($decrypt === 'Can you hear me?') {
                 $encryptionstring = 'openssl#' . OPENSSL_VERSION_TEXT . '#' . OPENSSL_VERSION_NUMBER . '|';
-                if ($subshops) {
-                    foreach ($orders_store_id as $order_store_id)
-                        Komfortkasse_Config::setConfig(Komfortkasse_Config::encryption, 'openssl', $order_store_id);
-                } else {
-                    Komfortkasse_Config::setConfig(Komfortkasse_Config::encryption, 'openssl');
-                }
+                Komfortkasse::setConnectionValue(Komfortkasse_Config::encryption, 'openssl', $shops);
             }
         }
 
@@ -243,12 +225,7 @@ class Komfortkasse
             $decrypt = Komfortkasse::kkdecrypt($crypttest, 'base64');
             if ($decrypt === 'Can you hear me?') {
                 $encryptionstring = 'base64|';
-                if ($subshops) {
-                    foreach ($orders_store_id as $order_store_id)
-                        Komfortkasse_Config::setConfig(Komfortkasse_Config::encryption, 'base64', $order_store_id);
-                } else {
-                    Komfortkasse_Config::setConfig(Komfortkasse_Config::encryption, 'base64');
-                }
+                Komfortkasse::setConnectionValue(Komfortkasse_Config::encryption, 'base64', $shops);
             }
         }
 
@@ -258,30 +235,108 @@ class Komfortkasse
 
         $ret .= ($encryptionstring);
 
+        $encryption = Komfortkasse_Config::getConfig(Komfortkasse_Config::encryption, $store);
         $ret .= ('decryptiontest:');
-        $decrypt = Komfortkasse::kkdecrypt($crypttest,
-                Komfortkasse_Config::getConfig(Komfortkasse_Config::encryption,
-                        Komfortkasse::getStoreIdOrderFromRequest()));
+        $decrypt = Komfortkasse::kkdecrypt($crypttest, $encryption,
+                Komfortkasse_Config::getConfig(Komfortkasse_Config::privatekey, $store));
         if ($decrypt === 'Can you hear me?') {
             $ret .= ('ok');
         } else {
-            $ret .= (Komfortkasse::kkcrypterror());
+            $ret .= (Komfortkasse::kkcrypterror($encryption));
         }
 
         $ret .= ('|encryptiontest:');
-        $encrypt = Komfortkasse::kkencrypt('Yes, I see you!',
-                Komfortkasse_Config::getConfig(Komfortkasse_Config::encryption,
-                        Komfortkasse::getStoreIdOrderFromRequest()));
+        $encrypt = Komfortkasse::kkencrypt('Yes, I see you!', $encryption,
+                Komfortkasse_Config::getConfig(Komfortkasse_Config::publickey, $store));
         if ($encrypt !== false) {
             $ret .= ($encrypt);
         } else {
-            $ret .= (Komfortkasse::kkcrypterror());
+            $ret .= (Komfortkasse::kkcrypterror($encryption));
         }
 
         return Komfortkasse_Config::output($ret);
     }
 
     // end init()
+
+    /**
+     * Shops given in parameter s that exist in this installation.
+     *
+     * @param array $known IDs of the shops that have the plugin settings
+     *
+     * @return array|null shop IDs, null if parameter s is not given
+     */
+    private static function getRequestedShops($known)
+    {
+        $subshops = str_replace(' ', '', Komfortkasse_Config::getRequestParameter('s'));
+        if ($subshops === '')
+            return null;
+        $shops = array ();
+        foreach (explode(',', $subshops) as $subshop) {
+            if (preg_match('/^[0-9]+$/', $subshop) && in_array((int) $subshop, $known, true) && !in_array((int) $subshop, $shops, true))
+                $shops [] = (int) $subshop;
+        }
+        return $shops;
+    }
+
+    /**
+     * Check an init call without pairing token: only the access code already stored for each of the
+     * shops is accepted, so no shop gets connected and no other code is replaced without the shop admin.
+     *
+     * @param string $hashed hashed access code from the request
+     * @param array $stored stored access codes, shop ID => value
+     * @param array $shops shops of the request
+     *
+     * @return string|null error message, null if accepted
+     */
+    private static function checkInitWithoutToken($hashed, $stored, $shops)
+    {
+        foreach ($shops as $shop) {
+            if (Komfortkasse_Config::hasValue($stored [$shop]) && !Komfortkasse_Config::hashEquals($stored [$shop], $hashed))
+                return 'Access Code already set!';
+        }
+        foreach ($shops as $shop) {
+            if (!Komfortkasse_Config::hasValue($stored [$shop]))
+                return 'Pairing token missing!';
+        }
+        if (count($shops) === 0)
+            return 'Pairing token missing!';
+        return null;
+    }
+
+    /**
+     * Is a different API key set for one of the shops (without token, it is not replaced)?
+     *
+     * @param string $apikey API key from the request
+     * @param array $shops shops of the request
+     *
+     * @return bool
+     */
+    private static function isOtherApiKeySet($apikey, $shops)
+    {
+        $stored = Komfortkasse_Config::getStoredValues(Komfortkasse_Config::apikey);
+        foreach ($shops as $shop) {
+            if (isset($stored [$shop]) && Komfortkasse_Config::hasValue($stored [$shop]) && $stored [$shop] !== $apikey)
+                return true;
+        }
+        return false;
+    }
+
+    /**
+     * Store a connection value for the shops.
+     *
+     * @param string $key
+     * @param string $value
+     * @param array $shops
+     *
+     * @return void
+     */
+    private static function setConnectionValue($key, $value, $shops)
+    {
+        foreach ($shops as $shop)
+            Komfortkasse_Config::setConfig($key, $value, array ('store_id' => $shop
+            ));
+    }
 
     /**
      * Update orders.
@@ -631,12 +686,10 @@ class Komfortkasse
         }
     }
 
-    // constant-time comparison where available
+    // constant-time comparison
     private static function hashEquals($known, $given)
     {
-        if (function_exists('hash_equals'))
-            return hash_equals($known, $given);
-        return $known === $given;
+        return Komfortkasse_Config::hashEquals($known, $given);
     }
 
     // end check()
@@ -940,6 +993,12 @@ class Komfortkasse
 
     public static function apitest()
     {
+        // The test notification sends API key and access code hash to Komfortkasse and returns its answer,
+        // which on errors may contain them: only for the access code (the server always sends it).
+        if (Komfortkasse::check() === false) {
+            return;
+        }
+
         $order = Komfortkasse::getStoreIdOrderFromRequest();
         $order['order_id'] = 'apitest';
         $ret = Komfortkasse::notifyorderInternal($order, 'test');

@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <xtcommerceplugin>
   <title>Komfortkasse</title>
-  <version>1.10.8</version>
+  <version>1.11.0</version>
   <minimumupdateversion>1.0.6</minimumupdateversion>
   <code>ltc_komfortkasse</code>
   <url>https://komfortkasse.eu/shopsysteme/xtcommerce/</url>
   <icon>komfortkasse_eu.png</icon>
   <description>Automatische Zuordnung von Zahlungen</description>
-  <type>payment</type>
+  <type>payments</type>
   <configuration>
     <config>
       <key>KOMFORTKASSE_ACTIVATE_EXPORT</key>
@@ -240,13 +240,14 @@
       <value></value>
       <de>
         <title>Verschluesselung</title>
-        <description>Auswahl der Verschluesselungstechnik
-          (openssl,base64)
+        <description>Verschluesselungstechnik (openssl, base64). Wird beim
+          Verbinden von Komfortkasse gesetzt und hier nur angezeigt.
         </description>
       </de>
       <en>
         <title>Encryption</title>
-        <description>Encryption technology (openssl,base64)
+        <description>Encryption technology (openssl, base64). Set by
+          Komfortkasse when connecting, only shown here.
         </description>
       </en>
     </config>
@@ -255,14 +256,14 @@
       <value>undefined</value>
       <de>
         <title>Zugriffscode (verschluesselt)</title>
-        <description>Verschluesselter Zugriffscode. Nicht aendern! Wird
-          automatisch von Komfortkasse gesetzt.
+        <description>Verschluesselter Zugriffscode. Wird beim Verbinden von
+          Komfortkasse gesetzt und hier nur angezeigt.
         </description>
       </de>
       <en>
         <title>Access code (encrypted)</title>
-        <description>Encrypted access code. Do not change! Is set
-          automatically by komfortkasse.
+        <description>Encrypted access code. Set by Komfortkasse when
+          connecting, only shown here.
         </description>
       </en>
     </config>
@@ -271,14 +272,14 @@
       <value>undefined</value>
       <de>
         <title>API Schluessel</title>
-        <description>API Schluessel. Nicht aendern! Wird automatisch von
-          Komfortkasse gesetzt.
+        <description>API Schluessel. Wird beim Verbinden von Komfortkasse
+          gesetzt und hier nur angezeigt.
         </description>
       </de>
       <en>
         <title>API Key</title>
-        <description>API key. Do not change! Is set automatically by
-          komfortkasse.
+        <description>API key. Set by Komfortkasse when connecting, only
+          shown here.
         </description>
       </en>
     </config>
@@ -288,15 +289,15 @@
       <de>
         <title>Oeffentlicher Schluessel</title>
         <description>Schluessel zur Verschluesselung der Daten die an
-          Komfortkasse gesendet werden. Nicht aendern! Wird automatisch
-          von Komfortkasse gesetzt.
+          Komfortkasse gesendet werden. Wird beim Verbinden von
+          Komfortkasse gesetzt und hier nur angezeigt.
         </description>
       </de>
       <en>
         <title>Public key</title>
         <description>Key for encrypting data that is sent to
-          komfortkasse. Do not change! Is set automatically by
-          komfortkasse.
+          Komfortkasse. Set by Komfortkasse when connecting, only
+          shown here.
         </description>
       </en>
     </config>
@@ -306,15 +307,15 @@
       <de>
         <title>Privater Schluessel</title>
         <description>Schluessel zur Entschluesselung der Daten die von
-          Komfortkasse empfangen werden. Nicht aendern! Wird automatisch
-          von Komfortkasse gesetzt.
+          Komfortkasse empfangen werden. Wird beim Verbinden von
+          Komfortkasse gesetzt und hier nur angezeigt.
         </description>
       </de>
       <en>
         <title>Private key</title>
         <description>Key for decrypting data that is received from
-          komfortkasse. Do not change! Is set automatically by
-          komfortkasse.
+          Komfortkasse. Set by Komfortkasse when connecting, only
+          shown here.
         </description>
       </en>
     </config>
@@ -340,5 +341,49 @@
       <order>1</order>
       <active>1</active>
     </code>
+    <code>
+      <hook>class.plugin.php:setPluginConfigTop</hook>
+      <phpcode><![CDATA[
+			// saving the settings keeps the connection fields as they are stored
+			require_once _SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse_Admin.php';
+			$data = Komfortkasse_Admin::keepConnectionFields($data);
+ ]]></phpcode>
+      <order>1</order>
+      <active>1</active>
+    </code>
+    <code>
+      <hook>class.ExtEditForm.php:_switchFormField_top</hook>
+      <phpcode><![CDATA[
+			// connection section with the button, read-only connection fields
+			if (isset($line_data['name']) && strpos((string) $line_data['name'], 'conf_KOMFORTKASSE_') === 0) {
+				require_once _SRV_WEBROOT . _SRV_WEB_PLUGINS . 'ltc_komfortkasse/Komfortkasse_Admin.php';
+				$plugin_return_value = Komfortkasse_Admin::formField($this, $line_data);
+				if ($plugin_return_value === null)
+					unset($plugin_return_value);
+			}
+ ]]></phpcode>
+      <order>1</order>
+      <active>1</active>
+    </code>
   </plugin_code>
+  <db_install><![CDATA[
+		// own SQL, not the plugin classes: PHP may still have the old versions of them loaded (opcache)
+		global $db;
+		$db->Execute("CREATE TABLE IF NOT EXISTS " . DB_PREFIX . "_komfortkasse_pairing (shop_id INT NOT NULL, token_hash CHAR(64) NOT NULL, expires INT NOT NULL, PRIMARY KEY (shop_id)) DEFAULT CHARSET=utf8");
+ ]]></db_install>
+  <db_uninstall><![CDATA[
+		global $db;
+		$db->Execute("DROP TABLE IF EXISTS " . DB_PREFIX . "_komfortkasse_pairing");
+ ]]></db_uninstall>
+  <db_update>
+    <update>
+      <version>1.10.8</version>
+      <to_version>1.11.0</to_version>
+      <code><![CDATA[
+		// own SQL, not the plugin classes: PHP may still have the old versions of them loaded (opcache)
+		global $db;
+		$db->Execute("CREATE TABLE IF NOT EXISTS " . DB_PREFIX . "_komfortkasse_pairing (shop_id INT NOT NULL, token_hash CHAR(64) NOT NULL, expires INT NOT NULL, PRIMARY KEY (shop_id)) DEFAULT CHARSET=utf8");
+ ]]></code>
+    </update>
+  </db_update>
 </xtcommerceplugin>
